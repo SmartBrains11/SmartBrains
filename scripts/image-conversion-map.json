@@ -1,0 +1,114 @@
+[
+  {
+    "original": "images\\Abacus-Practice.png",
+    "webp": "images\\Abacus-Practice.webp",
+    "originalSize": 1827444,
+    "newSize": 76764,
+    "savings": "95.8",
+    "category": "section"
+  },
+  {
+    "original": "images\\about-carousal1.png",
+    "webp": "images\\about-carousal1.webp",
+    "originalSize": 152966,
+    "newSize": 51416,
+    "savings": "66.4",
+    "category": "section"
+  },
+  {
+    "original": "images\\about-carousel2.jpg",
+    "webp": "images\\about-carousel2.webp",
+    "originalSize": 34494,
+    "newSize": 49312,
+    "savings": "-43.0",
+    "category": "section"
+  },
+  {
+    "original": "images\\about-carousel3.jpg",
+    "webp": "images\\about-carousel3.webp",
+    "originalSize": 51147,
+    "newSize": 39378,
+    "savings": "23.0",
+    "category": "section"
+  },
+  {
+    "original": "images\\about-carousel4.jpg",
+    "webp": "images\\about-carousel4.webp",
+    "originalSize": 86265,
+    "newSize": 84408,
+    "savings": "2.2",
+    "category": "section"
+  },
+  {
+    "original": "images\\banner-3.png",
+    "webp": "images\\banner-3.webp",
+    "originalSize": 845421,
+    "newSize": 33894,
+    "savings": "96.0",
+    "category": "section"
+  },
+  {
+    "original": "images\\gandari.jpg",
+    "webp": "images\\gandari.webp",
+    "originalSize": 50201,
+    "newSize": 36066,
+    "savings": "28.2",
+    "category": "section"
+  },
+  {
+    "original": "images\\hero-4.png",
+    "webp": "images\\hero-4.webp",
+    "originalSize": 246129,
+    "newSize": 58450,
+    "savings": "76.3",
+    "category": "hero"
+  },
+  {
+    "original": "images\\hero-5.png",
+    "webp": "images\\hero-5.webp",
+    "originalSize": 401033,
+    "newSize": 69082,
+    "savings": "82.8",
+    "category": "hero"
+  },
+  {
+    "original": "images\\Jaya-lakshmi.png",
+    "webp": "images\\Jaya-lakshmi.webp",
+    "originalSize": 1529200,
+    "newSize": 54012,
+    "savings": "96.5",
+    "category": "section"
+  },
+  {
+    "original": "images\\lakkoju-priyanka.jpg",
+    "webp": "images\\lakkoju-priyanka.webp",
+    "originalSize": 4631,
+    "newSize": 5594,
+    "savings": "-20.8",
+    "category": "section"
+  },
+  {
+    "original": "images\\Memory-Focus.jpg",
+    "webp": "images\\Memory-Focus.webp",
+    "originalSize": 140772,
+    "newSize": 41852,
+    "savings": "70.3",
+    "category": "section"
+  },
+  {
+    "original": "images\\One-on-One.png",
+    "webp": "images\\One-on-One.webp",
+    "originalSize": 289213,
+    "newSize": 26494,
+    "savings": "90.8",
+    "category": "section"
+  },
+  {
+    "original": "images\\Sekhar.jpg",
+    "webp": "images\\Sekhar.webp",
+    "originalSize": 49266,
+    "newSize": 21424,
+    "savings": "56.5",
+    "category": "section"
+  }
+]
