@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Only use static export for production builds, not dev server
-  ...(process.env.NODE_ENV === 'production' ? { output: 'export' } : {}),
+  // Only use static export when explicitly requested (API routes require server mode)
+  ...(process.env.STATIC_EXPORT === 'true' ? { output: 'export' } : {}),
   eslint: {
     ignoreDuringBuilds: true,
   },
