@@ -3,10 +3,15 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Award, Calendar, Download, ArrowLeft, Check } from 'lucide-react';
+import { Award, Calendar, Download, ArrowLeft, Check, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
 
 export const CERTIFICATE_COURSES = [
   { slug: 'midbrain-activation', label: 'Midbrain Activation' },
+  {
+    slug: 'esp-package',
+    label:
+      'ESP Package (Mid brain activation, photographic memory, quantum speed reading, enhancement)',
+  },
   { slug: 'photographic-memory', label: 'Photographic Memory' },
   { slug: 'enhancement', label: 'Enhancement Program' },
   { slug: 'quantum-speed-reading', label: 'Quantum Speed Reading' },
@@ -32,8 +37,8 @@ const NAME_COLOR = '#a37431';
 
 const BODY_CENTER_X = 512;
 const BODY_LINE_1_Y = 456;
-const BODY_LINE_2_Y = 482;
-const BODY_MAX_WIDTH = 820;
+const BODY_LINE_HEIGHT = 25;
+const BODY_MAX_WIDTH = 750; // safely inside inner gold border on both sides
 
 const DATE_CENTER_X = 256; // centered above 'Date' label (x=238..273, y=607..619)
 const DATE_BASELINE_Y = 592;
@@ -81,6 +86,63 @@ function fitTextSize(
   return minSize;
 }
 
+function wrapSegmentsIntoLines(
+  ctx: CanvasRenderingContext2D,
+  segments: TextSegment[],
+  sansFontFamily: string,
+  fontSize: number,
+  maxWidth: number
+): TextSegment[][] {
+  // Flatten into styled tokens (words + spaces)
+  const tokens: TextSegment[] = [];
+  for (const seg of segments) {
+    const parts = seg.text.split(/(\s+)/).filter((p) => p.length > 0);
+    for (const part of parts) {
+      tokens.push({ text: part, weight: seg.weight, color: seg.color });
+    }
+  }
+
+  const lines: TextSegment[][] = [];
+  let currentLine: TextSegment[] = [];
+  let currentWidth = 0;
+
+  const measureToken = (token: TextSegment) => {
+    ctx.font = `${token.weight} ${fontSize}px "Canva Sans", ${sansFontFamily}, sans-serif`;
+    return ctx.measureText(token.text).width;
+  };
+
+  for (const token of tokens) {
+    const isSpace = /^\s+$/.test(token.text);
+    const tokenWidth = measureToken(token);
+
+    if (isSpace && currentLine.length === 0) {
+      continue;
+    }
+
+    if (!isSpace && currentLine.length > 0 && currentWidth + tokenWidth > maxWidth) {
+      // Trim trailing whitespace token
+      while (currentLine.length > 0 && /^\s+$/.test(currentLine[currentLine.length - 1].text)) {
+        currentLine.pop();
+      }
+      lines.push(currentLine);
+      currentLine = [token];
+      currentWidth = tokenWidth;
+    } else {
+      currentLine.push(token);
+      currentWidth += tokenWidth;
+    }
+  }
+
+  while (currentLine.length > 0 && /^\s+$/.test(currentLine[currentLine.length - 1].text)) {
+    currentLine.pop();
+  }
+  if (currentLine.length > 0) {
+    lines.push(currentLine);
+  }
+
+  return lines;
+}
+
 function drawCenteredSegments(
   ctx: CanvasRenderingContext2D,
   segments: TextSegment[],
@@ -126,13 +188,16 @@ export function CertificateGenerator({
     CERTIFICATE_COURSES.find((c) => c.slug === defaultProgramSlug)?.slug ||
     CERTIFICATE_COURSES[0].slug;
 
-  const [studentName, setStudentName] = useState('Likhith');
+  const [studentName, setStudentName] = useState('');
   const [courseSlug, setCourseSlug] = useState<string>(initialSlug);
   const [dateMode, setDateMode] = useState<'today' | 'custom'>('today');
   const [customDate, setCustomDate] = useState<string>(getTodayISO());
   const [imageReady, setImageReady] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [verifyError, setVerifyError] = useState('');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const templateRef = useRef<HTMLImageElement | null>(null);
@@ -214,40 +279,41 @@ export function CertificateGenerator({
       ctx.textBaseline = 'alphabetic';
       ctx.fillText(cleanName, NAME_CENTER_X, NAME_BASELINE_Y);
 
-      // 3. Full Dynamic Completion Paragraph (Canva Sans / DM Sans fallback)
+      // 3. Full Dynamic Completion Paragraph (Canva Sans / DM Sans fallback) with clean word wrap
       const coursePhrase = selectedCourse.label.endsWith('Program')
         ? selectedCourse.label
         : `${selectedCourse.label} Program`;
-      const line1Segments: TextSegment[] = [
+      const allSegments: TextSegment[] = [
         { text: 'For successfully completing the ', weight: 400, color: '#1f2937' },
         { text: coursePhrase, weight: 600, color: '#111827' },
-        { text: ', we appreciate the dedication towards', weight: 400, color: '#1f2937' },
-      ];
-      const line2Segments: TextSegment[] = [
         {
-          text: 'unlocking inner potential and personal development. All the very best from Smart Brains India.',
+          text: ', we appreciate the dedication towards unlocking inner potential and personal development. All the very best from Smart Brains India.',
           weight: 400,
           color: '#1f2937',
         },
       ];
 
-      // Auto-scale paragraph size so both lines always sit comfortably inside the frame
-      let bodySize = 17;
-      while (bodySize > 12) {
-        const w1 = line1Segments.reduce((sum, seg) => {
-          ctx.font = `${seg.weight} ${bodySize}px "Canva Sans", ${sansFontFamily}, sans-serif`;
-          return sum + ctx.measureText(seg.text).width;
-        }, 0);
-        const w2 = line2Segments.reduce((sum, seg) => {
-          ctx.font = `${seg.weight} ${bodySize}px "Canva Sans", ${sansFontFamily}, sans-serif`;
-          return sum + ctx.measureText(seg.text).width;
-        }, 0);
-        if (w1 <= BODY_MAX_WIDTH && w2 <= BODY_MAX_WIDTH) break;
-        bodySize -= 0.5;
-      }
+      const bodySize = 15.5;
+      const wrappedLines = wrapSegmentsIntoLines(
+        ctx,
+        allSegments,
+        sansFontFamily,
+        bodySize,
+        BODY_MAX_WIDTH
+      );
 
-      drawCenteredSegments(ctx, line1Segments, sansFontFamily, bodySize, BODY_CENTER_X, BODY_LINE_1_Y);
-      drawCenteredSegments(ctx, line2Segments, sansFontFamily, bodySize, BODY_CENTER_X, BODY_LINE_2_Y);
+      // Keep lines centered neatly between the name line (y=411) and date/signature (y=592)
+      const startY = wrappedLines.length >= 3 ? 448 : BODY_LINE_1_Y;
+      wrappedLines.forEach((line, idx) => {
+        drawCenteredSegments(
+          ctx,
+          line,
+          sansFontFamily,
+          bodySize,
+          BODY_CENTER_X,
+          startY + idx * BODY_LINE_HEIGHT
+        );
+      });
 
       // 4. Completion Date above 'Date' label
       if (displayDate) {
@@ -269,8 +335,73 @@ export function CertificateGenerator({
     drawCertificate(canvasRef.current, EXPORT_SCALE);
   }, [imageReady, fontsReady, drawCertificate]);
 
+  const handleNameChange = (value: string) => {
+    setStudentName(value);
+    if (verified) setVerified(false);
+    if (verifyError) setVerifyError('');
+  };
+
+  const handleVerify = async () => {
+    const trimmed = studentName.trim();
+    if (!trimmed) {
+      setVerifyError('Please enter your full name.');
+      setVerified(false);
+      return;
+    }
+
+    setVerifying(true);
+    setVerifyError('');
+    setVerified(false);
+
+    try {
+      const res = await fetch('/api/verify-student', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const data = (await res.json()) as {
+        verified?: boolean;
+        error?: string;
+        course?: string | null;
+        courses?: string[];
+      };
+
+      if (data.verified) {
+        setVerified(true);
+        setVerifyError('');
+
+        // Auto-select course extracted from Jotform "Select Course(s) You Are Interested In"
+        const matchedCourse = data.course
+          ? CERTIFICATE_COURSES.find(
+              (c) => c.label.toLowerCase() === data.course?.toLowerCase()
+            )
+          : data.courses?.length
+            ? CERTIFICATE_COURSES.find((c) =>
+                data.courses?.some(
+                  (fc) => fc.toLowerCase() === c.label.toLowerCase()
+                )
+              )
+            : undefined;
+
+        if (matchedCourse) {
+          setCourseSlug(matchedCourse.slug);
+        }
+      } else {
+        setVerified(false);
+        setVerifyError(
+          data.error || 'Student record not found. Please check your full name.'
+        );
+      }
+    } catch {
+      setVerified(false);
+      setVerifyError('Unable to verify student record right now. Please try again.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   const handleDownload = () => {
-    if (!imageReady || !templateRef.current) return;
+    if (!imageReady || !templateRef.current || !verified) return;
 
     const exportCanvas = document.createElement('canvas');
     drawCertificate(exportCanvas, EXPORT_SCALE);
@@ -348,39 +479,78 @@ export function CertificateGenerator({
                 htmlFor="certificate-student-name"
                 className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2"
               >
-                Student Name
+                Student Full Name
               </label>
               <input
                 id="certificate-student-name"
                 type="text"
                 value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
-                placeholder="e.g. Likhith"
-                maxLength={40}
+                onChange={(e) => handleNameChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleVerify();
+                  }
+                }}
+                placeholder="Enter your full name"
+                maxLength={60}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white px-4 py-2.5 text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#a37431]/25 focus:border-[#a37431] transition-all"
               />
+              <button
+                type="button"
+                onClick={handleVerify}
+                disabled={verifying || !studentName.trim()}
+                className="mt-2.5 w-full h-10 rounded-xl border border-[#a37431]/40 bg-[#fdf7ea] hover:bg-[#f6ebd4] text-[#8c6228] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {verifying ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Verifying...
+                  </>
+                ) : verified ? (
+                  <>
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    <span className="text-emerald-700">Student Verified</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Verify Student Name
+                  </>
+                )}
+              </button>
+
+              {verified && (
+                <p className="mt-2 text-xs text-emerald-700 font-medium flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  Verified! You can now download your certificate.
+                </p>
+              )}
+
+              {verifyError && (
+                <p className="mt-2 text-xs text-red-600 font-medium flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  {verifyError}
+                </p>
+              )}
             </div>
 
-            {/* Course Selection */}
+            {/* Enrolled Program (auto-extracted from Jotform, read-only) */}
             <div>
-              <label
-                htmlFor="certificate-course"
-                className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2"
-              >
+              <span className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2">
                 Program
-              </label>
-              <select
-                id="certificate-course"
-                value={courseSlug}
-                onChange={(e) => setCourseSlug(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white px-4 py-2.5 text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#a37431]/25 focus:border-[#a37431] transition-all"
+              </span>
+              <div
+                className={`w-full rounded-xl border px-4 py-2.5 text-sm font-medium leading-snug ${
+                  verified
+                    ? 'border-emerald-200 bg-emerald-50/60 text-slate-900'
+                    : 'border-slate-200 bg-slate-50/60 text-slate-500'
+                }`}
               >
-                {CERTIFICATE_COURSES.map((course) => (
-                  <option key={course.slug} value={course.slug}>
-                    {course.label}
-                  </option>
-                ))}
-              </select>
+                {verified
+                  ? selectedCourse.label
+                  : 'Verify your full name to load your enrolled program'}
+              </div>
             </div>
 
             {/* Date Toggle */}
@@ -436,7 +606,7 @@ export function CertificateGenerator({
               <button
                 type="button"
                 onClick={handleDownload}
-                disabled={!imageReady || !studentName.trim()}
+                disabled={!imageReady || !studentName.trim() || !verified}
                 className="w-full h-12 rounded-xl bg-[#a37431] hover:bg-[#8c6228] active:scale-[0.99] text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {downloaded ? (
@@ -452,7 +622,9 @@ export function CertificateGenerator({
                 )}
               </button>
               <p className="text-[11px] text-slate-400 text-center mt-2.5">
-                High-resolution 2048×1446 PNG · Free, no login needed
+                {verified
+                  ? 'High-resolution 2048×1446 PNG ready to download'
+                  : 'Verify your enrolled Student Full Name to unlock download'}
               </p>
             </div>
           </div>
